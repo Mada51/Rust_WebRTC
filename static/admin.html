@@ -141,17 +141,31 @@
             </div>
           </div>
           <div style="display: flex; justify-content: flex-end; gap: 10px;">
-            <button type="submit" class="btn btn-primary" id="create-counselor-submit-btn">+ 상담사 계정 생성</button>
+            <button type="submit" class="btn btn-primary" id="create-counselor-submit-btn">+ 상담사 계정 및 인증키 생성</button>
           </div>
         </form>
+
+        <!-- 신규 생성된 상담사 인증키 안내 박스 -->
+        <div id="newly-created-key-box" class="hidden" style="margin-top: 16px; padding: 14px 18px; background: var(--accent-primary-soft); border: 1px solid var(--accent-primary); border-radius: var(--radius-md); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;">
+          <div>
+            <div style="font-size: 12.5px; font-weight: 700; color: var(--accent-primary); margin-bottom: 4px;">
+              신규 상담사 계정 및 인증키 발급 완료
+            </div>
+            <div style="font-size: 14px;" id="newly-created-key-summary"></div>
+          </div>
+          <div style="display: flex; gap: 8px;">
+            <button type="button" class="btn btn-primary btn-sm" id="copy-new-auth-key-btn">인증키 복사</button>
+            <a href="#" target="_blank" class="btn btn-secondary btn-sm" id="open-new-counselor-login-btn">이 계정으로 상담사 로그인</a>
+          </div>
+        </div>
       </section>
 
       <!-- 상담사 계정 목록 및 실시간 상태 테이블 -->
       <section class="panel" style="margin-bottom: 24px;">
         <div class="panel-header">
           <div>
-            <div class="panel-title">상담사 계정 목록 및 실시간 접속/통화 현황</div>
-            <div class="panel-subtitle">상담사 페이지에 로그인 중이고 상담 중이 아닌('상담 대기중') 상담사가 대표 URL 인입 고객에게 자동 연결됩니다.</div>
+            <div class="panel-title">상담사 계정 · 인증키(Auth Key) 및 실시간 접속/통화 현황</div>
+            <div class="panel-subtitle">각 상담사의 비밀번호 및 고유 인증키(Auth Key)를 확인/복사할 수 있으며, '상담 대기중' 상담사가 대표 URL 인입 고객에게 자동 연결됩니다.</div>
           </div>
         </div>
         <div class="table-wrap">
@@ -159,7 +173,8 @@
             <thead>
               <tr>
                 <th>상담사 성명</th>
-                <th>아이디</th>
+                <th>아이디 / 비밀번호</th>
+                <th>상담사 인증키 (Auth Key)</th>
                 <th>소속 부서 / 전문분야</th>
                 <th>로그인 상태</th>
                 <th>상담 진행 여부</th>
@@ -171,7 +186,7 @@
             </thead>
             <tbody id="adm-counselors-tbody">
               <tr>
-                <td colspan="9" style="text-align: center; color: var(--text-muted);">상담사 목록을 불러오는 중입니다...</td>
+                <td colspan="10" style="text-align: center; color: var(--text-muted);">상담사 목록을 불러오는 중입니다...</td>
               </tr>
             </tbody>
           </table>
@@ -210,15 +225,15 @@
         <div class="panel">
           <div class="panel-header">
             <div>
-              <div class="panel-title">상담사 발급 고객 초대 URL 현황</div>
-              <div class="panel-subtitle">상담사가 고객 초대를 위해 생성한 전용 접속 링크 목록</div>
+              <div class="panel-title">상담사 발급 고객 초대 URL 및 초대 인증키 현황</div>
+              <div class="panel-subtitle">상담사가 고객 초대를 위해 생성한 전용 초대 인증키 및 링크 목록</div>
             </div>
           </div>
           <div class="table-wrap">
             <table class="data-table">
               <thead>
                 <tr>
-                  <th>초대 코드</th>
+                  <th>초대 인증키 (Code)</th>
                   <th>발급 상담사</th>
                   <th>대상 고객 / 주제</th>
                   <th>상태</th>
@@ -242,13 +257,17 @@
     const repUrl = `${window.location.origin}/consult`;
     document.getElementById('adm-rep-url').textContent = repUrl;
 
-    document.getElementById('adm-copy-rep-btn').addEventListener('click', async () => {
+    window.copyKeyText = async function (text, label) {
       try {
-        await navigator.clipboard.writeText(repUrl);
-        window.TeleConsultWebRTC.showToast('대표 접속 URL이 복사되었습니다.');
+        await navigator.clipboard.writeText(text);
+        window.TeleConsultWebRTC.showToast(`${label} 복사됨: ${text}`);
       } catch (_e) {
-        window.TeleConsultWebRTC.showToast(repUrl);
+        window.TeleConsultWebRTC.showToast(`${label}: ${text}`);
       }
+    };
+
+    document.getElementById('adm-copy-rep-btn').addEventListener('click', () => {
+      window.copyKeyText(repUrl, '대표 접속 URL');
     });
 
     function renderBadge(status, label) {
@@ -273,12 +292,22 @@
 
         const cTbody = document.getElementById('adm-counselors-tbody');
         if (!data.counselors || data.counselors.length === 0) {
-          cTbody.innerHTML = `<tr><td colspan="9" style="text-align:center;color:var(--text-muted);">등록된 상담사 계정이 없습니다. 위 폼에서 상담사 계정을 생성해 주세요.</td></tr>`;
+          cTbody.innerHTML = `<tr><td colspan="10" style="text-align:center;color:var(--text-muted);">등록된 상담사 계정이 없습니다. 위 폼에서 상담사 계정을 생성해 주세요.</td></tr>`;
         } else {
           cTbody.innerHTML = data.counselors.map((c) => `
             <tr>
               <td><strong>${c.name}</strong></td>
-              <td><span class="code-chip">${c.username}</span></td>
+              <td>
+                <div><span class="code-chip">ID: ${c.username}</span></div>
+                <div style="margin-top:4px;"><span class="code-chip">PW: ${c.password || '1234'}</span></div>
+              </td>
+              <td>
+                <div style="display:flex;align-items:center;gap:6px;">
+                  <span class="code-chip" style="color:var(--accent-primary);font-weight:700;">${c.auth_key}</span>
+                  <button type="button" class="btn btn-secondary btn-sm" style="padding:3px 8px;font-size:11.5px;" onclick="copyKeyText('${c.auth_key}', '상담사 인증키')">복사</button>
+                </div>
+                ${c.active_session_token ? `<div style="font-size:11px;color:var(--text-muted);margin-top:4px;font-family:var(--font-mono);">세션토큰: ${c.active_session_token.slice(0, 18)}...</div>` : ''}
+              </td>
               <td>
                 <div style="font-weight: 500;">${c.department}</div>
                 <div style="font-size: 12px; color: var(--text-muted);">${c.specialty}</div>
@@ -298,7 +327,7 @@
               <td><span class="code-chip">${c.completed_calls_count}건</span></td>
               <td>
                 <div style="display: flex; gap: 6px;">
-                  <a href="/counselor?quick_user=${encodeURIComponent(c.username)}" target="_blank" class="btn btn-secondary btn-sm">상담사 화면 열기</a>
+                  <a href="/counselor?quick_user=${encodeURIComponent(c.username)}&quick_key=${encodeURIComponent(c.auth_key)}" target="_blank" class="btn btn-secondary btn-sm">상담사 화면 열기</a>
                   <button type="button" class="btn btn-danger btn-sm" onclick="deleteCounselor('${c.id}', '${c.name}')">삭제</button>
                 </div>
               </td>
@@ -329,7 +358,10 @@
             const url = `${window.location.origin}/invite/${inv.code}`;
             return `
               <tr>
-                <td><span class="code-chip">${inv.code}</span></td>
+                <td>
+                  <span class="code-chip" style="color:var(--accent-primary);font-weight:700;">${inv.code}</span>
+                  <button type="button" class="btn btn-secondary btn-sm" style="padding:2px 6px;font-size:11px;margin-left:4px;" onclick="copyKeyText('${inv.code}', '초대 인증키')">복사</button>
+                </td>
                 <td><strong>${inv.counselor_name}</strong></td>
                 <td>${inv.customer_name_hint || '지정없음'} · <span style="color:var(--text-secondary);">${inv.topic}</span></td>
                 <td>${inv.active_room_id ? '<span class="status-badge status-busy">상담 진행중</span>' : (inv.is_used ? '<span class="status-badge status-offline">사용됨</span>' : '<span class="status-badge status-available">접속 대기중</span>')}</td>
@@ -379,7 +411,15 @@
         });
         const data = await res.json();
         if (res.ok && data.ok) {
-          window.TeleConsultWebRTC.showToast(`'${payload.name} (${payload.username})' 상담사 계정이 생성되었습니다!`);
+          const created = data.counselor;
+          window.TeleConsultWebRTC.showToast(`'${created.name}' 상담사 계정 및 인증키(${created.auth_key})가 생성되었습니다!`);
+          const keyBox = document.getElementById('newly-created-key-box');
+          document.getElementById('newly-created-key-summary').innerHTML =
+            `성명: <strong>${created.name}</strong> · 아이디: <span class="code-chip">${created.username}</span> · 비밀번호: <span class="code-chip">${created.password}</span> · 상담사 인증키: <span class="code-chip" style="color:var(--accent-primary);font-weight:700;">${created.auth_key}</span>`;
+          document.getElementById('copy-new-auth-key-btn').onclick = () => window.copyKeyText(created.auth_key, '상담사 인증키');
+          document.getElementById('open-new-counselor-login-btn').href = `/counselor?quick_user=${encodeURIComponent(created.username)}&quick_key=${encodeURIComponent(created.auth_key)}`;
+          keyBox.classList.remove('hidden');
+
           document.getElementById('new-cns-username').value = '';
           document.getElementById('new-cns-name').value = '';
           document.getElementById('new-cns-email').value = '';

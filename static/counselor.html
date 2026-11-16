@@ -39,8 +39,8 @@
               <input type="text" id="cns-login-username" class="input" placeholder="예: cs01" value="cs01" required />
             </div>
             <div class="form-field">
-              <label for="cns-login-password">비밀번호</label>
-              <input type="password" id="cns-login-password" class="input" placeholder="비밀번호 입력" value="1234" required />
+              <label for="cns-login-password">비밀번호 또는 상담사 인증키 (Auth Key)</label>
+              <input type="text" id="cns-login-password" class="input" placeholder="비밀번호(1234) 또는 인증키(KEY-...) 입력" value="1234" required />
             </div>
             <button type="submit" class="btn btn-primary btn-lg" id="cns-login-submit-btn">상담사 워크스페이스 로그인</button>
           </form>
@@ -49,12 +49,12 @@
         <div class="panel">
           <div class="panel-header">
             <div>
-              <div class="panel-title">등록된 상담사 계정 빠른 선택</div>
-              <div class="panel-subtitle">관리자 페이지(/admin)에서 생성된 전체 상담사 목록입니다. 클릭 시 자동 입력됩니다.</div>
+              <div class="panel-title">등록된 상담사 계정 및 인증키 목록</div>
+              <div class="panel-subtitle">관리자 페이지(/admin)에서 발급된 상담사 계정 및 고유 인증키(Auth Key) 목록입니다.</div>
             </div>
             <a href="/admin" class="btn btn-secondary btn-sm">+ 신규 계정 생성</a>
           </div>
-          <div id="quick-counselor-list" style="display: flex; flex-direction: column; gap: 8px; max-height: 280px; overflow-y: auto;">
+          <div id="quick-counselor-list" style="display: flex; flex-direction: column; gap: 8px; max-height: 310px; overflow-y: auto;">
             <div style="color: var(--text-muted); font-size: 13px;">계정 목록을 불러오는 중입니다...</div>
           </div>
         </div>
@@ -68,16 +68,21 @@
         <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px;">
           <div style="display: flex; align-items: center; gap: 14px; flex-wrap: wrap;">
             <div>
-              <div style="display: flex; align-items: center; gap: 8px;">
+              <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
                 <strong style="font-size: 18px;" id="ws-counselor-name">김지훈 상담사</strong>
                 <span class="code-chip" id="ws-counselor-username">cs01</span>
+                <span class="code-chip" style="color: var(--accent-primary); font-weight: 700;" id="ws-counselor-authkey">KEY-CS01-7F9A2B</span>
+                <button type="button" class="btn btn-secondary btn-sm" style="padding: 2px 8px; font-size: 11.5px;" id="btn-copy-my-authkey">인증키 복사</button>
                 <span id="ws-counselor-status-badge" class="status-badge status-available">
                   <span class="status-dot"></span>
                   상담 대기중 (연결가능)
                 </span>
               </div>
-              <div style="font-size: 13px; color: var(--text-secondary); margin-top: 2px;" id="ws-counselor-dept">
+              <div style="font-size: 13px; color: var(--text-secondary); margin-top: 4px;" id="ws-counselor-dept">
                 VIP 금융/계약 상담팀 · 신규 계좌개설 · 비대면 본인확인
+              </div>
+              <div style="font-size: 11.5px; color: var(--text-muted); margin-top: 3px; font-family: var(--font-mono);" id="ws-session-token-display">
+                세션 인증토큰: -
               </div>
             </div>
           </div>
@@ -118,7 +123,7 @@
             <!-- 방금 생성된 최신 초대 링크 하이라이트 -->
             <div id="latest-invite-box" class="hidden" style="margin-top: 16px; padding: 14px; background: var(--accent-primary-soft); border: 1px solid var(--accent-primary); border-radius: var(--radius-sm);">
               <div style="font-size: 12px; font-weight: 700; color: var(--accent-primary); margin-bottom: 4px;">
-                생성된 고객 초대 URL (코드: <span id="latest-invite-code"></span>)
+                생성된 고객 초대 URL (초대 인증키: <span id="latest-invite-code"></span>)
               </div>
               <div class="url-box" id="latest-invite-url" style="margin-bottom: 10px; font-size: 12.5px;"></div>
               <div style="display: flex; gap: 8px;">
@@ -257,8 +262,12 @@
 
     const urlParams = new URLSearchParams(window.location.search);
     const quickUser = urlParams.get('quick_user');
+    const quickKey = urlParams.get('quick_key');
     if (quickUser) {
       document.getElementById('cns-login-username').value = quickUser;
+    }
+    if (quickKey) {
+      document.getElementById('cns-login-password').value = quickKey;
     }
 
     // 등록된 상담사 계정 목록 로드 (빠른 로그인 지원)
@@ -273,20 +282,29 @@
           return;
         }
         container.innerHTML = list.map((c) => `
-          <div style="display:flex;align-items:center;justify-content:space-between;padding:9px 12px;border:1px solid var(--border-light);border-radius:var(--radius-sm);background:var(--bg-subtle);">
+          <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 12px;border:1px solid var(--border-light);border-radius:var(--radius-sm);background:var(--bg-subtle);gap:8px;flex-wrap:wrap;">
             <div>
-              <strong>${c.name}</strong> <span class="code-chip">${c.username}</span>
-              <div style="font-size:12px;color:var(--text-secondary);">${c.department} · ${c.status_label}</div>
+              <div>
+                <strong>${c.name}</strong>
+                <span class="code-chip">ID: ${c.username}</span>
+                <span class="code-chip">PW: ${c.password || '1234'}</span>
+              </div>
+              <div style="margin-top:4px;font-size:12px;">
+                인증키: <span class="code-chip" style="color:var(--accent-primary);font-weight:700;">${c.auth_key}</span>
+              </div>
+              <div style="font-size:12px;color:var(--text-secondary);margin-top:3px;">${c.department} · ${c.status_label}</div>
             </div>
-            <button type="button" class="btn btn-secondary btn-sm" onclick="quickLoginCounselor('${c.username}')">선택 및 로그인</button>
+            <div style="display:flex;gap:6px;">
+              <button type="button" class="btn btn-secondary btn-sm" onclick="quickLoginCounselor('${c.username}', '${c.auth_key}')">인증키로 로그인</button>
+            </div>
           </div>
         `).join('');
       } catch (_e) {}
     }
 
-    window.quickLoginCounselor = function (username) {
+    window.quickLoginCounselor = function (username, keyOrPw) {
       document.getElementById('cns-login-username').value = username;
-      document.getElementById('cns-login-password').value = '1234';
+      document.getElementById('cns-login-password').value = keyOrPw || '1234';
       document.getElementById('counselor-login-form').requestSubmit();
     };
 
@@ -344,8 +362,11 @@
     function updateCounselorHeader(counselor) {
       currentCounselor = counselor;
       document.getElementById('ws-counselor-name').textContent = `${counselor.name} 상담사`;
-      document.getElementById('ws-counselor-username').textContent = counselor.username;
+      document.getElementById('ws-counselor-username').textContent = `ID: ${counselor.username}`;
+      document.getElementById('ws-counselor-authkey').textContent = `인증키: ${counselor.auth_key}`;
       document.getElementById('ws-counselor-dept').textContent = `${counselor.department} · ${counselor.specialty}`;
+      document.getElementById('ws-session-token-display').textContent = `세션 인증토큰(Bearer): ${counselorToken || '-'}`;
+      document.getElementById('btn-copy-my-authkey').onclick = () => window.copyInviteUrl(counselor.auth_key);
       updateStatusBadgeUI(counselor.status, counselor.status_label);
     }
 

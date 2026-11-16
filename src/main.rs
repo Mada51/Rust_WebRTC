@@ -153,6 +153,7 @@ mod tests {
                     id: "cns-test".to_string(),
                     username: "test_cns".to_string(),
                     password: "1234".to_string(),
+                    auth_key: "KEY-TEST-01".to_string(),
                     name: "테스트상담사".to_string(),
                     department: "화상상담팀".to_string(),
                     email: "test@teleconsult.kr".to_string(),

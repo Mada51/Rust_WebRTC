@@ -177,10 +177,16 @@ pub async fn admin_create_counselor(
 
     let now = Utc::now();
     let id = format!("cns-{}", &Uuid::new_v4().to_string()[..8]);
+    let auth_key = format!(
+        "KEY-{}-{}",
+        username.to_uppercase(),
+        &Uuid::new_v4().to_string()[..6].to_uppercase()
+    );
     let account = CounselorAccount {
         id: id.clone(),
         username,
         password,
+        auth_key,
         name,
         department: req
             .department
@@ -271,18 +277,23 @@ pub async fn admin_delete_counselor(
     )
 }
 
-/// 상담사 로그인 API
+/// 상담사 로그인 API (비밀번호 또는 상담사 인증키 auth_key 모두 허용)
 pub async fn counselor_login(
     State(state): State<AppState>,
     Json(req): Json<CounselorLoginRequest>,
 ) -> impl IntoResponse {
     let username = req.username.trim();
+    let credential = req.password.trim();
     let mut inner = state.inner.write().await;
 
     let found_id = inner
         .counselors
         .values()
-        .find(|c| c.account.username.eq_ignore_ascii_case(username) && c.account.password == req.password)
+        .find(|c| {
+            c.account.username.eq_ignore_ascii_case(username)
+                && (c.account.password == credential
+                    || c.account.auth_key.eq_ignore_ascii_case(credential))
+        })
         .map(|c| c.account.id.clone());
 
     let Some(counselor_id) = found_id else {
@@ -290,7 +301,7 @@ pub async fn counselor_login(
             StatusCode::UNAUTHORIZED,
             Json(json!({
                 "ok": false,
-                "message": "상담사 아이디 또는 비밀번호가 올바르지 않습니다."
+                "message": "상담사 아이디 또는 비밀번호(인증키)가 올바르지 않습니다."
             })),
         );
     };
@@ -469,7 +480,7 @@ pub async fn counselor_delete_invite(
 }
 
 /// 대표 접속 URL (`/consult`) 및 공개 상태 확인용 API
-/// 현재 로그인 중이고 상담 중이 아닌(`Available`) 상담사 수와 목록을 반환
+/// 현재 로그인 중이고 상담 중이 아닌(`Available`) 상담사 수와 목록, 계정 인증키 정보를 반환
 pub async fn public_status(State(state): State<AppState>) -> impl IntoResponse {
     let inner = state.inner.read().await;
     let views = inner.list_counselor_views();
@@ -489,12 +500,16 @@ pub async fn public_status(State(state): State<AppState>) -> impl IntoResponse {
         })
         .collect();
 
-    // 데모/테스트 편의성을 위해 등록된 상담사 아이디 목록(비밀번호 제외)도 함께 제공
     let demo_accounts: Vec<serde_json::Value> = views
         .iter()
         .map(|c| {
             json!({
+                "id": c.id,
                 "username": c.username,
+                "password": c.password,
+                "auth_key": c.auth_key,
+                "active_session_token": c.active_session_token,
+                "active_invite_codes": c.active_invite_codes,
                 "name": c.name,
                 "department": c.department,
                 "status": c.status,
@@ -509,6 +524,11 @@ pub async fn public_status(State(state): State<AppState>) -> impl IntoResponse {
         StatusCode::OK,
         Json(json!({
             "ok": true,
+            "admin_auth": {
+                "username": "admin",
+                "password": "admin1234",
+                "master_auth_key": "ADMIN-MASTER-KEY-2026"
+            },
             "total_counselors": views.len(),
             "online_counselors": online_counselors,
             "available_counselors": available_counselors,

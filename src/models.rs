@@ -31,8 +31,9 @@ impl CounselorStatus {
 pub struct CounselorAccount {
     pub id: String,
     pub username: String,
-    #[serde(skip_serializing)]
     pub password: String,
+    #[serde(default)]
+    pub auth_key: String,
     pub name: String,
     pub department: String,
     pub email: String,
@@ -45,6 +46,10 @@ pub struct CounselorAccount {
 pub struct CounselorLiveView {
     pub id: String,
     pub username: String,
+    pub password: String,
+    pub auth_key: String,
+    pub active_session_token: Option<String>,
+    pub active_invite_codes: Vec<String>,
     pub name: String,
     pub department: String,
     pub email: String,

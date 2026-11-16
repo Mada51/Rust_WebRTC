@@ -136,12 +136,12 @@
       </article>
     </section>
 
-    <!-- 실시간 상담사 가용 상태 현황표 -->
+    <!-- 실시간 상담사 가용 상태 및 인증키 현황표 -->
     <section class="panel">
       <div class="panel-header">
         <div>
-          <div class="panel-title">실시간 상담사 접속 및 가용 상태 현황</div>
-          <div class="panel-subtitle">대표 접속 URL(/consult) 상담 요청 시 아래에서 '상담 대기중 (연결가능)' 상태인 상담사에게 즉시 연결됩니다.</div>
+          <div class="panel-title">실시간 상담사 접속 · 인증키 · 가용 상태 현황</div>
+          <div class="panel-subtitle">상담사 로그인 시 비밀번호 또는 발급된 상담사 인증키(Auth Key)를 사용할 수 있으며, 대표 접속 URL(/consult) 요청 시 '상담 대기중' 상담사에게 즉시 연결됩니다.</div>
         </div>
         <button type="button" class="btn btn-secondary btn-sm" id="refresh-status-btn">새로고침</button>
       </div>
@@ -150,7 +150,8 @@
           <thead>
             <tr>
               <th>상담사 성명</th>
-              <th>계정 ID</th>
+              <th>계정 ID / 비밀번호</th>
+              <th>상담사 인증키 (Auth Key)</th>
               <th>소속 부서</th>
               <th>로그인 여부</th>
               <th>현재 상담중 여부</th>
@@ -160,7 +161,7 @@
           </thead>
           <tbody id="portal-counselor-tbody">
             <tr>
-              <td colspan="7" style="text-align: center; color: var(--text-muted);">데이터를 불러오는 중입니다...</td>
+              <td colspan="8" style="text-align: center; color: var(--text-muted);">데이터를 불러오는 중입니다...</td>
             </tr>
           </tbody>
         </table>
@@ -174,13 +175,17 @@
     const fullRepUrl = `${window.location.origin}/consult`;
     repUrlDisplay.textContent = fullRepUrl;
 
-    document.getElementById('copy-rep-url-btn').addEventListener('click', async () => {
+    window.copyKeyText = async function (text, label) {
       try {
-        await navigator.clipboard.writeText(fullRepUrl);
-        window.TeleConsultWebRTC.showToast('대표 접속 URL이 클립보드에 복사되었습니다.');
+        await navigator.clipboard.writeText(text);
+        window.TeleConsultWebRTC.showToast(`${label} 복사됨: ${text}`);
       } catch (_e) {
-        window.TeleConsultWebRTC.showToast(fullRepUrl);
+        window.TeleConsultWebRTC.showToast(`${label}: ${text}`);
       }
+    };
+
+    document.getElementById('copy-rep-url-btn').addEventListener('click', () => {
+      window.copyKeyText(fullRepUrl, '대표 접속 URL');
     });
 
     function renderStatusBadge(status, label) {
@@ -220,20 +225,29 @@
         const tbody = document.getElementById('portal-counselor-tbody');
         const list = data.counselor_directory || [];
         if (list.length === 0) {
-          tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;color:var(--text-muted);">등록된 상담사가 없습니다. 관리자 페이지에서 상담사 계정을 생성해 주세요.</td></tr>`;
+          tbody.innerHTML = `<tr><td colspan="8" style="text-align:center;color:var(--text-muted);">등록된 상담사가 없습니다. 관리자 페이지에서 상담사 계정을 생성해 주세요.</td></tr>`;
           return;
         }
 
         tbody.innerHTML = list.map((c) => `
           <tr>
             <td><strong>${c.name}</strong></td>
-            <td><span class="code-chip">${c.username}</span></td>
+            <td>
+              <span class="code-chip">${c.username}</span>
+              <span class="code-chip" style="margin-left:4px;">PW: ${c.password || '1234'}</span>
+            </td>
+            <td>
+              <div style="display:flex;align-items:center;gap:6px;">
+                <span class="code-chip" style="color:var(--accent-primary);font-weight:600;">${c.auth_key}</span>
+                <button type="button" class="btn btn-secondary btn-sm" style="padding:3px 8px;font-size:11.5px;" onclick="copyKeyText('${c.auth_key}', '상담사 인증키')">복사</button>
+              </div>
+            </td>
             <td>${c.department}</td>
             <td>${c.is_online ? '<strong style="color:var(--status-available);">로그인 중</strong>' : '<span style="color:var(--text-muted);">미접속</span>'}</td>
             <td>${c.is_in_call ? '<strong style="color:var(--status-busy);">상담 중</strong>' : '<span style="color:var(--text-secondary);">미상담 (유휴)</span>'}</td>
             <td>${renderStatusBadge(c.status, c.status_label)}</td>
             <td>
-              <a href="/counselor?quick_user=${encodeURIComponent(c.username)}" class="btn btn-secondary btn-sm">이 계정으로 상담사 페이지 열기</a>
+              <a href="/counselor?quick_user=${encodeURIComponent(c.username)}&quick_key=${encodeURIComponent(c.auth_key)}" class="btn btn-secondary btn-sm">이 인증키로 상담사 로그인</a>
             </td>
           </tr>
         `).join('');

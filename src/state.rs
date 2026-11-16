@@ -56,7 +56,14 @@ impl AppState {
         let mut counselors = HashMap::new();
         let now = Utc::now();
 
-        for acc in persistent.counselors {
+        for mut acc in persistent.counselors {
+            if acc.auth_key.is_empty() {
+                acc.auth_key = format!(
+                    "KEY-{}-{}",
+                    acc.username.to_uppercase(),
+                    &acc.id.replace("cns-", "").to_uppercase()
+                );
+            }
             counselors.insert(
                 acc.id.clone(),
                 CounselorRuntime {
@@ -101,6 +108,7 @@ impl AppState {
                 id: "cns-001".to_string(),
                 username: "cs01".to_string(),
                 password: "1234".to_string(),
+                auth_key: "KEY-CS01-7F9A2B".to_string(),
                 name: "김지훈".to_string(),
                 department: "VIP 금융/계약 상담팀".to_string(),
                 email: "jihun.kim@teleconsult.kr".to_string(),
@@ -111,6 +119,7 @@ impl AppState {
                 id: "cns-002".to_string(),
                 username: "cs02".to_string(),
                 password: "1234".to_string(),
+                auth_key: "KEY-CS02-4C8D1E".to_string(),
                 name: "이서연".to_string(),
                 department: "고객케어 종합상담팀".to_string(),
                 email: "seoyeon.lee@teleconsult.kr".to_string(),
@@ -121,6 +130,7 @@ impl AppState {
                 id: "cns-003".to_string(),
                 username: "cs03".to_string(),
                 password: "1234".to_string(),
+                auth_key: "KEY-CS03-9E3B5A".to_string(),
                 name: "박민수".to_string(),
                 department: "기술지원 전문상담팀".to_string(),
                 email: "minsu.park@teleconsult.kr".to_string(),
@@ -187,9 +197,26 @@ impl InnerState {
             .filter(|r| r.counselor_id == counselor_id)
             .count();
 
+        let active_session_token = self
+            .counselor_tokens
+            .iter()
+            .find(|(_, cid)| *cid == counselor_id)
+            .map(|(tok, _)| tok.clone());
+
+        let active_invite_codes: Vec<String> = self
+            .invites
+            .values()
+            .filter(|inv| inv.counselor_id == counselor_id)
+            .map(|inv| inv.code.clone())
+            .collect();
+
         Some(CounselorLiveView {
             id: rt.account.id.clone(),
             username: rt.account.username.clone(),
+            password: rt.account.password.clone(),
+            auth_key: rt.account.auth_key.clone(),
+            active_session_token,
+            active_invite_codes,
             name: rt.account.name.clone(),
             department: rt.account.department.clone(),
             email: rt.account.email.clone(),
