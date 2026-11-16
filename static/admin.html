@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>관리자 콘솔 — TeleConsult Rust WebRTC 화상상담 솔루션</title>
+  <meta name="description" content="화상 상담사 계정 생성 및 실시간 상담사 접속/통화 상태, 대표 접속 URL, 상담 세션을 통합 관리하는 관리자 콘솔입니다." />
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="top-navbar">
+    <a href="/" class="brand-group">
+      <div class="brand-mark">RTC</div>
+      <span class="brand-title">TeleConsult Rust</span>
+      <span class="brand-subtitle">관리자 콘솔 (Admin)</span>
+    </a>
+    <nav class="nav-links" aria-label="주요 메뉴">
+      <a href="/" class="nav-link" id="nav-home">통합 포털</a>
+      <a href="/consult" class="nav-link" id="nav-consult">대표 상담 접속 URL</a>
+      <a href="/counselor" class="nav-link" id="nav-counselor">상담사 워크스페이스</a>
+      <a href="/admin" class="nav-link active" id="nav-admin">관리자 콘솔</a>
+    </nav>
+  </header>
+
+  <main class="container">
+    <!-- 관리자 로그인 카드 (미인증 시 표시) -->
+    <section id="admin-login-section" class="panel hidden" style="max-width: 480px; margin: 40px auto;">
+      <div class="panel-header">
+        <div>
+          <div class="panel-title">관리자 인증</div>
+          <div class="panel-subtitle">상담사 계정 생성 및 솔루션 관리를 위해 로그인해 주세요.</div>
+        </div>
+      </div>
+      <form id="admin-login-form" style="display: flex; flex-direction: column; gap: 14px;">
+        <div class="form-field">
+          <label for="admin-username">관리자 아이디</label>
+          <input type="text" id="admin-username" class="input" value="admin" required />
+        </div>
+        <div class="form-field">
+          <label for="admin-password">비밀번호</label>
+          <input type="password" id="admin-password" class="input" value="admin1234" required />
+        </div>
+        <button type="submit" class="btn btn-primary btn-lg" id="admin-login-submit">관리자 로그인</button>
+      </form>
+    </section>
+
+    <!-- 관리자 메인 대시보드 -->
+    <div id="admin-dashboard-section">
+      <section class="page-header">
+        <div>
+          <h1>관리자 콘솔 · 상담사 계정 및 라우팅 관리</h1>
+          <p>신규 상담사 계정을 생성하고, 로그인 및 상담 진행 상태와 고객 대표 접속 URL 현황을 실시간으로 관리합니다.</p>
+        </div>
+        <div style="display: flex; gap: 10px; align-items: center;">
+          <span class="status-badge status-available">
+            <span class="status-dot"></span>
+            관리자 인증됨 (admin)
+          </span>
+          <button type="button" class="btn btn-secondary btn-sm" id="admin-refresh-btn">수동 새로고침</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="admin-logout-btn">로그아웃</button>
+        </div>
+      </section>
+
+      <!-- 실시간 요약 지표 -->
+      <section class="metrics-strip">
+        <div class="metric-box">
+          <span class="metric-label">등록된 상담사 계정</span>
+          <span class="metric-value" id="adm-metric-total">0</span>
+          <span class="metric-footnote">생성 완료된 전체 계정 수</span>
+        </div>
+        <div class="metric-box">
+          <span class="metric-label">현재 로그인 상담사</span>
+          <span class="metric-value" id="adm-metric-online">0</span>
+          <span class="metric-footnote">실시간 WebSocket 세션 연결</span>
+        </div>
+        <div class="metric-box">
+          <span class="metric-label">상담 대기중 (즉시 연결가능)</span>
+          <span class="metric-value" style="color: var(--status-available);" id="adm-metric-available">0</span>
+          <span class="metric-footnote">로그인 중 &amp; 상담 중이 아닌 상담사</span>
+        </div>
+        <div class="metric-box">
+          <span class="metric-label">화상상담 진행중 / 대기고객</span>
+          <span class="metric-value" style="color: var(--status-busy);" id="adm-metric-busy-queue">0 / 0</span>
+          <span class="metric-footnote">활성 상담 세션 / 대표 URL 대기열</span>
+        </div>
+      </section>
+
+      <!-- 대표 접속 URL 안내 패널 -->
+      <section class="panel" style="margin-bottom: 24px;">
+        <div class="panel-header">
+          <div>
+            <div class="panel-title">고객 상담요청 대표 접속 URL</div>
+            <div class="panel-subtitle">고객에게 안내하는 대표 화상상담 접속 주소입니다. 접속 시 현재 로그인 중이고 상담을 하고 있지 않은 상담사에게 자동 배정됩니다.</div>
+          </div>
+        </div>
+        <div class="url-callout">
+          <div>
+            <div style="font-size: 12px; font-weight: 600; color: var(--text-secondary); margin-bottom: 4px;">대표 접속 URL (Representative Consultation URL)</div>
+            <div class="url-box" id="adm-rep-url">http://localhost:8080/consult</div>
+          </div>
+          <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+            <button type="button" class="btn btn-secondary" id="adm-copy-rep-btn">대표 URL 복사</button>
+            <a href="/consult" target="_blank" class="btn btn-primary" id="adm-open-rep-btn">고객 대표 접속 화면 열기</a>
+          </div>
+        </div>
+      </section>
+
+      <!-- 신규 상담사 계정 생성 폼 -->
+      <section class="panel" style="margin-bottom: 24px;">
+        <div class="panel-header">
+          <div>
+            <div class="panel-title">신규 상담사 계정 생성</div>
+            <div class="panel-subtitle">생성된 계정으로 상담사가 상담사 페이지(/counselor)에 즉시 로그인하여 고객 초대 및 대표 URL 상담 수신을 수행할 수 있습니다.</div>
+          </div>
+        </div>
+        <form id="create-counselor-form">
+          <div class="form-grid" style="margin-bottom: 16px;">
+            <div class="form-field">
+              <label for="new-cns-username">상담사 아이디 *</label>
+              <input type="text" id="new-cns-username" class="input" placeholder="예: cs04" required />
+            </div>
+            <div class="form-field">
+              <label for="new-cns-password">비밀번호 *</label>
+              <input type="text" id="new-cns-password" class="input" placeholder="예: 1234" value="1234" required />
+            </div>
+            <div class="form-field">
+              <label for="new-cns-name">상담사 성명 *</label>
+              <input type="text" id="new-cns-name" class="input" placeholder="예: 최유진" required />
+            </div>
+            <div class="form-field">
+              <label for="new-cns-dept">소속 부서</label>
+              <input type="text" id="new-cns-dept" class="input" placeholder="예: 디지털 금융상담팀" value="디지털 화상상담팀" />
+            </div>
+            <div class="form-field">
+              <label for="new-cns-specialty">전문 상담분야</label>
+              <input type="text" id="new-cns-specialty" class="input" placeholder="예: 신규 가입 및 계약 심사" value="종합 화상상담 · 계약 안내" />
+            </div>
+            <div class="form-field">
+              <label for="new-cns-email">이메일</label>
+              <input type="email" id="new-cns-email" class="input" placeholder="예: counselor@teleconsult.kr" />
+            </div>
+          </div>
+          <div style="display: flex; justify-content: flex-end; gap: 10px;">
+            <button type="submit" class="btn btn-primary" id="create-counselor-submit-btn">+ 상담사 계정 생성</button>
+          </div>
+        </form>
+      </section>
+
+      <!-- 상담사 계정 목록 및 실시간 상태 테이블 -->
+      <section class="panel" style="margin-bottom: 24px;">
+        <div class="panel-header">
+          <div>
+            <div class="panel-title">상담사 계정 목록 및 실시간 접속/통화 현황</div>
+            <div class="panel-subtitle">상담사 페이지에 로그인 중이고 상담 중이 아닌('상담 대기중') 상담사가 대표 URL 인입 고객에게 자동 연결됩니다.</div>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>상담사 성명</th>
+                <th>아이디</th>
+                <th>소속 부서 / 전문분야</th>
+                <th>로그인 상태</th>
+                <th>상담 진행 여부</th>
+                <th>실시간 라우팅 상태</th>
+                <th>현재 연결 고객</th>
+                <th>완료 건수</th>
+                <th>관리 / 바로가기</th>
+              </tr>
+            </thead>
+            <tbody id="adm-counselors-tbody">
+              <tr>
+                <td colspan="9" style="text-align: center; color: var(--text-muted);">상담사 목록을 불러오는 중입니다...</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- 실시간 활성 상담 세션 & 생성된 초대 URL 현황 -->
+      <section style="display: grid; grid-template-columns: repeat(auto-fit, minmax(460px, 1fr)); gap: 20px;">
+        <div class="panel">
+          <div class="panel-header">
+            <div>
+              <div class="panel-title">현재 진행 중인 화상상담 세션</div>
+              <div class="panel-subtitle">초대 URL 및 대표 접속 URL을 통해 연결된 실시간 WebRTC 통화방</div>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>세션 ID</th>
+                  <th>인입 경로</th>
+                  <th>담당 상담사</th>
+                  <th>고객명</th>
+                  <th>상담 주제</th>
+                </tr>
+              </thead>
+              <tbody id="adm-active-rooms-tbody">
+                <tr>
+                  <td colspan="5" style="text-align: center; color: var(--text-muted);">현재 진행 중인 상담 세션이 없습니다.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-header">
+            <div>
+              <div class="panel-title">상담사 발급 고객 초대 URL 현황</div>
+              <div class="panel-subtitle">상담사가 고객 초대를 위해 생성한 전용 접속 링크 목록</div>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>초대 코드</th>
+                  <th>발급 상담사</th>
+                  <th>대상 고객 / 주제</th>
+                  <th>상태</th>
+                  <th>초대 링크</th>
+                </tr>
+              </thead>
+              <tbody id="adm-invites-tbody">
+                <tr>
+                  <td colspan="5" style="text-align: center; color: var(--text-muted);">생성된 초대 URL이 없습니다.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <script src="/static/webrtc-media.js"></script>
+  <script>
+    const repUrl = `${window.location.origin}/consult`;
+    document.getElementById('adm-rep-url').textContent = repUrl;
+
+    document.getElementById('adm-copy-rep-btn').addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(repUrl);
+        window.TeleConsultWebRTC.showToast('대표 접속 URL이 복사되었습니다.');
+      } catch (_e) {
+        window.TeleConsultWebRTC.showToast(repUrl);
+      }
+    });
+
+    function renderBadge(status, label) {
+      const cls = {
+        available: 'status-available',
+        busy: 'status-busy',
+        away: 'status-away',
+        offline: 'status-offline'
+      }[status] || 'status-offline';
+      return `<span class="status-badge ${cls}"><span class="status-dot"></span>${label}</span>`;
+    }
+
+    async function loadAdminOverview() {
+      try {
+        const res = await fetch('/api/admin/overview');
+        const data = await res.json();
+
+        document.getElementById('adm-metric-total').textContent = data.total_counselors;
+        document.getElementById('adm-metric-online').textContent = data.online_counselors;
+        document.getElementById('adm-metric-available').textContent = data.available_counselors;
+        document.getElementById('adm-metric-busy-queue').textContent = `${data.busy_counselors} / ${data.waiting_queue_count}`;
+
+        const cTbody = document.getElementById('adm-counselors-tbody');
+        if (!data.counselors || data.counselors.length === 0) {
+          cTbody.innerHTML = `<tr><td colspan="9" style="text-align:center;color:var(--text-muted);">등록된 상담사 계정이 없습니다. 위 폼에서 상담사 계정을 생성해 주세요.</td></tr>`;
+        } else {
+          cTbody.innerHTML = data.counselors.map((c) => `
+            <tr>
+              <td><strong>${c.name}</strong></td>
+              <td><span class="code-chip">${c.username}</span></td>
+              <td>
+                <div style="font-weight: 500;">${c.department}</div>
+                <div style="font-size: 12px; color: var(--text-muted);">${c.specialty}</div>
+              </td>
+              <td>
+                ${c.is_online
+                  ? '<span style="color:var(--status-available);font-weight:700;">온라인 (로그인중)</span>'
+                  : '<span style="color:var(--text-muted);">오프라인</span>'}
+              </td>
+              <td>
+                ${c.is_in_call
+                  ? '<span style="color:var(--status-busy);font-weight:700;">통화/상담 중</span>'
+                  : '<span style="color:var(--text-secondary);">미상담 (대기)</span>'}
+              </td>
+              <td>${renderBadge(c.status, c.status_label)}</td>
+              <td>${c.current_customer_name ? `<strong>${c.current_customer_name} 고객님</strong>` : '<span style="color:var(--text-muted);">-</span>'}</td>
+              <td><span class="code-chip">${c.completed_calls_count}건</span></td>
+              <td>
+                <div style="display: flex; gap: 6px;">
+                  <a href="/counselor?quick_user=${encodeURIComponent(c.username)}" target="_blank" class="btn btn-secondary btn-sm">상담사 화면 열기</a>
+                  <button type="button" class="btn btn-danger btn-sm" onclick="deleteCounselor('${c.id}', '${c.name}')">삭제</button>
+                </div>
+              </td>
+            </tr>
+          `).join('');
+        }
+
+        const rTbody = document.getElementById('adm-active-rooms-tbody');
+        if (!data.active_rooms || data.active_rooms.length === 0) {
+          rTbody.innerHTML = `<tr><td colspan="5" style="text-align:center;color:var(--text-muted);">현재 진행 중인 상담 세션이 없습니다.</td></tr>`;
+        } else {
+          rTbody.innerHTML = data.active_rooms.map((r) => `
+            <tr>
+              <td><span class="code-chip">${r.room_id}</span></td>
+              <td><span class="status-badge ${r.entry_type === 'direct_invite' ? 'status-away' : 'status-available'}">${r.entry_type_label}</span></td>
+              <td><strong>${r.counselor_name}</strong> (${r.department})</td>
+              <td><strong>${r.customer_name}</strong></td>
+              <td>${r.topic}</td>
+            </tr>
+          `).join('');
+        }
+
+        const iTbody = document.getElementById('adm-invites-tbody');
+        if (!data.invites || data.invites.length === 0) {
+          iTbody.innerHTML = `<tr><td colspan="5" style="text-align:center;color:var(--text-muted);">생성된 초대 URL이 없습니다.</td></tr>`;
+        } else {
+          iTbody.innerHTML = data.invites.map((inv) => {
+            const url = `${window.location.origin}/invite/${inv.code}`;
+            return `
+              <tr>
+                <td><span class="code-chip">${inv.code}</span></td>
+                <td><strong>${inv.counselor_name}</strong></td>
+                <td>${inv.customer_name_hint || '지정없음'} · <span style="color:var(--text-secondary);">${inv.topic}</span></td>
+                <td>${inv.active_room_id ? '<span class="status-badge status-busy">상담 진행중</span>' : (inv.is_used ? '<span class="status-badge status-offline">사용됨</span>' : '<span class="status-badge status-available">접속 대기중</span>')}</td>
+                <td><a href="${url}" target="_blank" class="btn btn-secondary btn-sm">초대 URL 열기</a></td>
+              </tr>
+            `;
+          }).join('');
+        }
+      } catch (err) {
+        console.error('Failed to load admin overview:', err);
+      }
+    }
+
+    window.deleteCounselor = async function (id, name) {
+      try {
+        const res = await fetch(`/api/admin/counselors/${encodeURIComponent(id)}`, {
+          method: 'DELETE'
+        });
+        const data = await res.json();
+        if (res.ok && data.ok) {
+          window.TeleConsultWebRTC.showToast(`${name} 상담사 계정이 삭제되었습니다.`);
+          loadAdminOverview();
+        } else {
+          window.TeleConsultWebRTC.showToast(data.message || '삭제할 수 없습니다.');
+        }
+      } catch (err) {
+        window.TeleConsultWebRTC.showToast('계정 삭제 중 오류가 발생했습니다.');
+      }
+    };
+
+    document.getElementById('create-counselor-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const payload = {
+        username: document.getElementById('new-cns-username').value.trim(),
+        password: document.getElementById('new-cns-password').value.trim(),
+        name: document.getElementById('new-cns-name').value.trim(),
+        department: document.getElementById('new-cns-dept').value.trim(),
+        specialty: document.getElementById('new-cns-specialty').value.trim(),
+        email: document.getElementById('new-cns-email').value.trim()
+      };
+
+      try {
+        const res = await fetch('/api/admin/counselors', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        if (res.ok && data.ok) {
+          window.TeleConsultWebRTC.showToast(`'${payload.name} (${payload.username})' 상담사 계정이 생성되었습니다!`);
+          document.getElementById('new-cns-username').value = '';
+          document.getElementById('new-cns-name').value = '';
+          document.getElementById('new-cns-email').value = '';
+          loadAdminOverview();
+        } else {
+          window.TeleConsultWebRTC.showToast(data.message || '상담사 계정 생성에 실패했습니다.');
+        }
+      } catch (err) {
+        window.TeleConsultWebRTC.showToast('서버 통신 오류가 발생했습니다.');
+      }
+    });
+
+    // Admin login / logout state
+    const loginSection = document.getElementById('admin-login-section');
+    const dashboardSection = document.getElementById('admin-dashboard-section');
+
+    document.getElementById('admin-login-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const username = document.getElementById('admin-username').value.trim();
+      const password = document.getElementById('admin-password').value;
+      const res = await fetch('/api/admin/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username, password })
+      });
+      const data = await res.json();
+      if (res.ok && data.ok) {
+        sessionStorage.setItem('teleconsult_admin_token', data.token);
+        loginSection.classList.add('hidden');
+        dashboardSection.classList.remove('hidden');
+        window.TeleConsultWebRTC.showToast('관리자로 로그인되었습니다.');
+        loadAdminOverview();
+      } else {
+        window.TeleConsultWebRTC.showToast(data.message || '로그인 실패');
+      }
+    });
+
+    document.getElementById('admin-logout-btn').addEventListener('click', () => {
+      sessionStorage.removeItem('teleconsult_admin_token');
+      dashboardSection.classList.add('hidden');
+      loginSection.classList.remove('hidden');
+    });
+
+    document.getElementById('admin-refresh-btn').addEventListener('click', loadAdminOverview);
+
+    loadAdminOverview();
+    setInterval(loadAdminOverview, 2500);
+  </script>
+</body>
+</html>

@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TeleConsult Rust WebRTC — 비대면 화상상담 업무 솔루션</title>
+  <meta name="description" content="Rust & WebRTC 기반 엔터프라이즈 비대면 화상 상담업무 솔루션. 관리자 상담사 계정 관리, 상담사 고객 초대 URL 생성, 대표 접속 URL 기반 가용 상담사 자동 라우팅을 제공합니다." />
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="top-navbar">
+    <a href="/" class="brand-group">
+      <div class="brand-mark">RTC</div>
+      <span class="brand-title">TeleConsult Rust</span>
+      <span class="brand-subtitle">WebRTC 화상상담 업무 솔루션</span>
+    </a>
+    <nav class="nav-links" aria-label="주요 메뉴">
+      <a href="/" class="nav-link active" id="nav-home">통합 포털</a>
+      <a href="/consult" class="nav-link" id="nav-consult">대표 상담 접속 URL</a>
+      <a href="/counselor" class="nav-link" id="nav-counselor">상담사 워크스페이스</a>
+      <a href="/admin" class="nav-link" id="nav-admin">관리자 콘솔</a>
+    </nav>
+  </header>
+
+  <main class="container">
+    <section class="page-header">
+      <div>
+        <h1>Rust WebRTC 화상 상담업무 솔루션</h1>
+        <p>관리자 상담사 계정 생성 · 상담사 전용 초대 URL 발급 · 대표 접속 URL 가용 상담사 자동 배정 시스템</p>
+      </div>
+      <div style="display: flex; gap: 10px;">
+        <a href="/consult" class="btn btn-primary" id="hero-open-consult-btn">대표 접속 URL 바로가기</a>
+        <a href="/counselor" class="btn btn-secondary" id="hero-open-counselor-btn">상담사 로그인</a>
+      </div>
+    </section>
+
+    <!-- 대표 접속 URL 안내 배너 -->
+    <section class="panel" style="margin-bottom: 24px;">
+      <div class="panel-header">
+        <div>
+          <div class="panel-title">고객 상담요청 대표 접속 URL (자동 상담사 배정)</div>
+          <div class="panel-subtitle">고객이 이 대표 URL로 접속하여 상담을 요청하면 현재 로그인 중이고 상담 중이 아닌 상담사에게 즉시 연결됩니다.</div>
+        </div>
+        <span class="status-badge status-available" id="portal-avail-badge">
+          <span class="status-dot"></span>
+          <span id="portal-avail-text">실시간 상태 확인중...</span>
+        </span>
+      </div>
+      <div class="url-callout">
+        <div>
+          <div style="font-size: 12px; font-weight: 600; color: var(--text-secondary); margin-bottom: 4px;">대표 화상상담 접속 주소</div>
+          <div class="url-box" id="rep-url-display">http://localhost:8080/consult</div>
+        </div>
+        <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+          <button type="button" class="btn btn-secondary" id="copy-rep-url-btn">대표 URL 복사</button>
+          <a href="/consult" target="_blank" class="btn btn-primary" id="open-rep-url-tab-btn">새 창으로 고객 대표 URL 열기</a>
+        </div>
+      </div>
+    </section>
+
+    <!-- 실시간 지표 -->
+    <section class="metrics-strip" aria-label="실시간 상담 현황 지표">
+      <div class="metric-box">
+        <span class="metric-label">전체 등록 상담사</span>
+        <span class="metric-value" id="metric-total">0</span>
+        <span class="metric-footnote">관리자 페이지에서 계정 생성/관리</span>
+      </div>
+      <div class="metric-box">
+        <span class="metric-label">현재 로그인 상담사</span>
+        <span class="metric-value" id="metric-online">0</span>
+        <span class="metric-footnote">상담사 워크스페이스 활성 접속</span>
+      </div>
+      <div class="metric-box">
+        <span class="metric-label">즉시 연결 가능 (미상담)</span>
+        <span class="metric-value" style="color: var(--status-available);" id="metric-available">0</span>
+        <span class="metric-footnote">로그인 중 + 상담 중이 아닌 상담사</span>
+      </div>
+      <div class="metric-box">
+        <span class="metric-label">현재 화상상담 진행중</span>
+        <span class="metric-value" style="color: var(--status-busy);" id="metric-busy">0</span>
+        <span class="metric-footnote">1:1 WebRTC 통화 세션 활성</span>
+      </div>
+    </section>
+
+    <!-- 3대 핵심 업무 모듈 카드 -->
+    <section style="display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 20px; margin-bottom: 24px;">
+      <article class="panel" style="display: flex; flex-direction: column; justify-content: space-between; gap: 16px;">
+        <div>
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+            <span class="code-chip">01 · ADMIN CONSOLE</span>
+            <span style="font-size: 12px; color: var(--text-muted);">/admin</span>
+          </div>
+          <h2 style="font-size: 18px; font-weight: 700; margin-bottom: 8px;">관리자 페이지</h2>
+          <p style="font-size: 13.5px; color: var(--text-secondary); margin-bottom: 12px;">
+            신규 상담사 계정(아이디, 비밀번호, 이름, 부서, 전문분야)을 생성 및 삭제하고, 전체 상담사의 로그인/상담중 여부와 상담 이력을 실시간으로 모니터링합니다.
+          </p>
+          <div style="font-size: 12.5px; color: var(--text-muted); background: var(--bg-subtle); padding: 10px 12px; border-radius: var(--radius-sm);">
+            기본 관리자 계정: <strong>admin</strong> / 비밀번호: <strong>admin1234</strong>
+          </div>
+        </div>
+        <a href="/admin" class="btn btn-secondary" id="card-admin-btn">관리자 페이지 이동</a>
+      </article>
+
+      <article class="panel" style="display: flex; flex-direction: column; justify-content: space-between; gap: 16px;">
+        <div>
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+            <span class="code-chip">02 · COUNSELOR WORKSPACE</span>
+            <span style="font-size: 12px; color: var(--text-muted);">/counselor</span>
+          </div>
+          <h2 style="font-size: 18px; font-weight: 700; margin-bottom: 8px;">상담사 페이지</h2>
+          <p style="font-size: 13.5px; color: var(--text-secondary); margin-bottom: 12px;">
+            상담사 계정으로 로그인하여 <strong>고객 초대 URL을 생성</strong>하거나, 대표 접속 URL로 인입된 고객과 실시간 1:1 WebRTC 화상 상담, 화면 공유, 채팅 및 상담 메모를 수행합니다.
+          </p>
+          <div style="font-size: 12.5px; color: var(--text-muted); background: var(--bg-subtle); padding: 10px 12px; border-radius: var(--radius-sm);">
+            기본 샘플 계정: <strong>cs01</strong>, <strong>cs02</strong>, <strong>cs03</strong> (비밀번호: <strong>1234</strong>) 또는 관리자 페이지에서 신규 생성
+          </div>
+        </div>
+        <a href="/counselor" class="btn btn-primary" id="card-counselor-btn">상담사 워크스페이스 이동</a>
+      </article>
+
+      <article class="panel" style="display: flex; flex-direction: column; justify-content: space-between; gap: 16px;">
+        <div>
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+            <span class="code-chip">03 · CUSTOMER ENTRY &amp; INVITE</span>
+            <span style="font-size: 12px; color: var(--text-muted);">/consult &amp; /invite/{code}</span>
+          </div>
+          <h2 style="font-size: 18px; font-weight: 700; margin-bottom: 8px;">고객 화상상담 접속 페이지</h2>
+          <p style="font-size: 13.5px; color: var(--text-secondary); margin-bottom: 12px;">
+            <strong>대표 접속 URL(/consult)</strong>로 접속 시 현재 로그인 중이고 상담 중이 아닌 상담사에게 자동 매칭되며, <strong>초대 URL(/invite/코드)</strong> 접속 시 초대한 상담사에게 직통 연결됩니다.
+          </p>
+          <div style="font-size: 12.5px; color: var(--text-muted); background: var(--bg-subtle); padding: 10px 12px; border-radius: var(--radius-sm);">
+            웹캠이 없는 PC에서도 내장 HD 가상 미디어 스트림으로 즉시 양방향 WebRTC 테스트 가능
+          </div>
+        </div>
+        <a href="/consult" class="btn btn-success" id="card-consult-btn">고객 대표 접속 URL 열기</a>
+      </article>
+    </section>
+
+    <!-- 실시간 상담사 가용 상태 현황표 -->
+    <section class="panel">
+      <div class="panel-header">
+        <div>
+          <div class="panel-title">실시간 상담사 접속 및 가용 상태 현황</div>
+          <div class="panel-subtitle">대표 접속 URL(/consult) 상담 요청 시 아래에서 '상담 대기중 (연결가능)' 상태인 상담사에게 즉시 연결됩니다.</div>
+        </div>
+        <button type="button" class="btn btn-secondary btn-sm" id="refresh-status-btn">새로고침</button>
+      </div>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>상담사 성명</th>
+              <th>계정 ID</th>
+              <th>소속 부서</th>
+              <th>로그인 여부</th>
+              <th>현재 상담중 여부</th>
+              <th>실시간 상태</th>
+              <th>빠른 실행</th>
+            </tr>
+          </thead>
+          <tbody id="portal-counselor-tbody">
+            <tr>
+              <td colspan="7" style="text-align: center; color: var(--text-muted);">데이터를 불러오는 중입니다...</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script src="/static/webrtc-media.js"></script>
+  <script>
+    const repUrlDisplay = document.getElementById('rep-url-display');
+    const fullRepUrl = `${window.location.origin}/consult`;
+    repUrlDisplay.textContent = fullRepUrl;
+
+    document.getElementById('copy-rep-url-btn').addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(fullRepUrl);
+        window.TeleConsultWebRTC.showToast('대표 접속 URL이 클립보드에 복사되었습니다.');
+      } catch (_e) {
+        window.TeleConsultWebRTC.showToast(fullRepUrl);
+      }
+    });
+
+    function renderStatusBadge(status, label) {
+      const cls = {
+        available: 'status-available',
+        busy: 'status-busy',
+        away: 'status-away',
+        offline: 'status-offline'
+      }[status] || 'status-offline';
+      return `<span class="status-badge ${cls}"><span class="status-dot"></span>${label}</span>`;
+    }
+
+    async function loadPortalStatus() {
+      try {
+        const res = await fetch('/api/public/status');
+        const data = await res.json();
+        if (!data.ok) return;
+
+        document.getElementById('metric-total').textContent = data.total_counselors;
+        document.getElementById('metric-online').textContent = data.online_counselors;
+        document.getElementById('metric-available').textContent = data.available_counselors;
+        document.getElementById('metric-busy').textContent = data.busy_counselors;
+
+        const availBadge = document.getElementById('portal-avail-badge');
+        const availText = document.getElementById('portal-avail-text');
+        if (data.available_counselors > 0) {
+          availBadge.className = 'status-badge status-available';
+          availText.textContent = `즉시 연결 가능 상담사 ${data.available_counselors}명 대기중`;
+        } else if (data.online_counselors > 0) {
+          availBadge.className = 'status-badge status-busy';
+          availText.textContent = `로그인 상담사 ${data.online_counselors}명 전원 상담중 (대기열 자동접수)`;
+        } else {
+          availBadge.className = 'status-badge status-offline';
+          availText.textContent = '현재 로그인한 상담사 없음 (상담사 로그인 필요)';
+        }
+
+        const tbody = document.getElementById('portal-counselor-tbody');
+        const list = data.counselor_directory || [];
+        if (list.length === 0) {
+          tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;color:var(--text-muted);">등록된 상담사가 없습니다. 관리자 페이지에서 상담사 계정을 생성해 주세요.</td></tr>`;
+          return;
+        }
+
+        tbody.innerHTML = list.map((c) => `
+          <tr>
+            <td><strong>${c.name}</strong></td>
+            <td><span class="code-chip">${c.username}</span></td>
+            <td>${c.department}</td>
+            <td>${c.is_online ? '<strong style="color:var(--status-available);">로그인 중</strong>' : '<span style="color:var(--text-muted);">미접속</span>'}</td>
+            <td>${c.is_in_call ? '<strong style="color:var(--status-busy);">상담 중</strong>' : '<span style="color:var(--text-secondary);">미상담 (유휴)</span>'}</td>
+            <td>${renderStatusBadge(c.status, c.status_label)}</td>
+            <td>
+              <a href="/counselor?quick_user=${encodeURIComponent(c.username)}" class="btn btn-secondary btn-sm">이 계정으로 상담사 페이지 열기</a>
+            </td>
+          </tr>
+        `).join('');
+      } catch (err) {
+        console.error('Failed to load portal status:', err);
+      }
+    }
+
+    document.getElementById('refresh-status-btn').addEventListener('click', loadPortalStatus);
+    loadPortalStatus();
+    setInterval(loadPortalStatus, 2500);
+  </script>
+</body>
+</html>

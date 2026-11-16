@@ -1,0 +1,584 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>고객 화상상담 센터 — TeleConsult Rust WebRTC</title>
+  <meta name="description" content="대표 접속 URL을 통한 가용 상담사 즉시 연결 및 상담사 전용 초대 URL 화상 상담을 지원하는 고객 화상상담 접속 페이지입니다." />
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="top-navbar">
+    <a href="/" class="brand-group">
+      <div class="brand-mark">RTC</div>
+      <span class="brand-title">TeleConsult Rust</span>
+      <span class="brand-subtitle" id="header-mode-subtitle">고객 대표 화상상담 접속 센터</span>
+    </a>
+    <nav class="nav-links" aria-label="주요 메뉴">
+      <a href="/" class="nav-link" id="nav-home">통합 포털</a>
+      <a href="/consult" class="nav-link active" id="nav-consult">대표 상담 접속 URL</a>
+      <a href="/counselor" class="nav-link" id="nav-counselor">상담사 워크스페이스</a>
+      <a href="/admin" class="nav-link" id="nav-admin">관리자 콘솔</a>
+    </nav>
+  </header>
+
+  <main class="container">
+    <!-- 1. 상담 요청 접수 화면 (대표 URL 또는 초대 URL) -->
+    <section id="customer-entry-view" style="max-width: 900px; margin: 20px auto;">
+      <!-- 초대 URL 전용 안내 배너 (초대 코드로 접속 시에만 표시) -->
+      <div id="invite-mode-banner" class="panel hidden" style="margin-bottom: 20px; border-color: var(--accent-primary); background: var(--accent-primary-soft);">
+        <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;">
+          <div>
+            <span class="code-chip" id="invite-banner-code">INV-CODE</span>
+            <h2 style="font-size: 18px; font-weight: 700; margin-top: 6px; color: var(--text-primary);" id="invite-banner-title">
+              전담 상담사 1:1 초청 화상상담
+            </h2>
+            <p style="font-size: 13.5px; color: var(--text-secondary); margin-top: 3px;" id="invite-banner-desc">
+              초대 링크 정보를 확인하는 중입니다...
+            </p>
+          </div>
+          <span class="status-badge status-available" id="invite-counselor-status-badge">
+            <span class="status-dot"></span>
+            상담사 상태 확인중
+          </span>
+        </div>
+      </div>
+
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 22px;">
+        <!-- 상담 신청 폼 -->
+        <div class="panel">
+          <div class="panel-header">
+            <div>
+              <div class="panel-title" id="entry-form-title">대표 접속 URL 화상상담 요청</div>
+              <div class="panel-subtitle" id="entry-form-subtitle">
+                상담 요청 시 현재 로그인 중이고 상담 중이 아닌 상담사에게 즉시 자동 연결됩니다.
+              </div>
+            </div>
+          </div>
+
+          <form id="customer-request-form" style="display: flex; flex-direction: column; gap: 14px;">
+            <div class="form-field">
+              <label for="cust-name">고객 성명 *</label>
+              <input type="text" id="cust-name" class="input" placeholder="성명을 입력해 주세요" value="홍길동" required />
+            </div>
+            <div class="form-field">
+              <label for="cust-phone">연락처 (선택)</label>
+              <input type="text" id="cust-phone" class="input" placeholder="예: 010-1234-5678" value="010-1234-5678" />
+            </div>
+            <div class="form-field">
+              <label for="cust-topic">상담 요청 내용 / 문의 유형 *</label>
+              <input type="text" id="cust-topic" class="input" placeholder="문의하실 내용을 입력해 주세요" value="비대면 화상 상담 및 서비스 안내 요청" required />
+            </div>
+            <button type="submit" class="btn btn-primary btn-lg" id="cust-start-btn" style="margin-top: 4px;">
+              화상 상담 요청하기 (즉시 연결)
+            </button>
+          </form>
+        </div>
+
+        <!-- 우측: 실시간 가용 상담사 현황 안내 -->
+        <div class="panel" style="display: flex; flex-direction: column; justify-content: space-between; gap: 16px;">
+          <div>
+            <div class="panel-header">
+              <div>
+                <div class="panel-title">실시간 상담사 가용 현황</div>
+                <div class="panel-subtitle">로그인 중이며 다른 고객과 상담 중이 아닌 상담사 목록</div>
+              </div>
+              <span class="status-badge status-available" id="live-avail-count-badge">
+                <span class="status-dot"></span>
+                <span id="live-avail-count-text">확인중...</span>
+              </span>
+            </div>
+
+            <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 16px;">
+              <div style="background: var(--bg-subtle); padding: 12px; border-radius: var(--radius-sm); text-align: center;">
+                <div style="font-size: 11.5px; color: var(--text-secondary);">로그인 상담사</div>
+                <div style="font-family: var(--font-mono); font-size: 20px; font-weight: 700;" id="pub-online-num">0</div>
+              </div>
+              <div style="background: var(--status-available-bg); padding: 12px; border-radius: var(--radius-sm); text-align: center;">
+                <div style="font-size: 11.5px; color: var(--status-available); font-weight: 600;">즉시 연결 가능</div>
+                <div style="font-family: var(--font-mono); font-size: 20px; font-weight: 700; color: var(--status-available);" id="pub-avail-num">0</div>
+              </div>
+              <div style="background: var(--bg-subtle); padding: 12px; border-radius: var(--radius-sm); text-align: center;">
+                <div style="font-size: 11.5px; color: var(--text-secondary);">현재 상담중</div>
+                <div style="font-family: var(--font-mono); font-size: 20px; font-weight: 700; color: var(--status-busy);" id="pub-busy-num">0</div>
+              </div>
+            </div>
+
+            <div style="font-size: 12.5px; font-weight: 600; color: var(--text-secondary); margin-bottom: 8px;">
+              현재 대기 중인 연결 가능 상담사
+            </div>
+            <div id="pub-available-counselors-list" style="display: flex; flex-direction: column; gap: 8px; max-height: 190px; overflow-y: auto;">
+              <div style="font-size: 13px; color: var(--text-muted);">상담사 상태를 확인하는 중입니다...</div>
+            </div>
+          </div>
+
+          <div style="font-size: 12.5px; color: var(--text-secondary); background: var(--bg-subtle); padding: 12px; border-radius: var(--radius-sm);">
+            💡 <strong>안내:</strong> 로그인한 상담사가 없거나 모두 통화 중인 경우,<br />
+            <a href="/counselor" target="_blank" style="color: var(--accent-primary); font-weight: 600; text-decoration: underline;">새 탭에서 상담사 페이지(/counselor)를 열어 로그인</a>하면 즉시 이 화면과 화상 연결됩니다!
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. 가용 상담사 대기열 화면 (모든 상담사가 통화 중이거나 미로그인 시) -->
+    <section id="customer-queue-view" class="panel hidden" style="max-width: 620px; margin: 40px auto; text-align: center; padding: 36px 28px;">
+      <span class="status-badge status-away" style="margin-bottom: 14px;">
+        <span class="status-dot"></span>
+        가용 상담사 자동 매칭 대기중
+      </span>
+      <h2 style="font-size: 22px; font-weight: 700; margin-bottom: 10px;">상담사 연결을 준비하고 있습니다</h2>
+      <p style="font-size: 14px; color: var(--text-secondary); margin-bottom: 20px;" id="queue-status-message">
+        로그인 중이고 상담 중이 아닌 상담사가 확인되는 즉시 자동으로 화상 상담 화면으로 전환됩니다.
+      </p>
+      <div style="display: flex; justify-content: center; gap: 16px; margin-bottom: 24px;">
+        <div style="background: var(--bg-subtle); padding: 12px 20px; border-radius: var(--radius-sm);">
+          <div style="font-size: 12px; color: var(--text-secondary);">고객님의 대기 순번</div>
+          <div style="font-family: var(--font-mono); font-size: 22px; font-weight: 700; color: var(--accent-primary);" id="queue-position-num">1번</div>
+        </div>
+        <div style="background: var(--bg-subtle); padding: 12px 20px; border-radius: var(--radius-sm);">
+          <div style="font-size: 12px; color: var(--text-secondary);">현재 로그인 상담사</div>
+          <div style="font-family: var(--font-mono); font-size: 22px; font-weight: 700;" id="queue-online-num">0명</div>
+        </div>
+      </div>
+      <div style="display: flex; justify-content: center; gap: 10px; flex-wrap: wrap;">
+        <a href="/counselor" target="_blank" class="btn btn-primary">새 탭에서 상담사 로그인하여 즉시 연결 테스트</a>
+        <button type="button" class="btn btn-secondary" id="cancel-queue-btn">상담 요청 취소</button>
+      </div>
+    </section>
+
+    <!-- 3. 고객 WebRTC 화상 상담 스튜디오 (상담사 매칭 완료 시 활성화) -->
+    <section id="customer-call-view" class="hidden">
+      <div class="video-studio">
+        <div class="studio-topbar">
+          <div class="studio-meta">
+            <span class="status-badge status-available" id="cust-call-badge">
+              <span class="status-dot"></span>
+              <span id="cust-call-entry-label">상담사 화상 연결됨</span>
+            </span>
+            <span style="font-size: 14px; font-weight: 600;" id="cust-matched-counselor-info">
+              전담 상담사와 화상 상담 진행 중
+            </span>
+          </div>
+          <div style="display: flex; align-items: center; gap: 10px;">
+            <span class="code-chip" style="background: rgba(255,255,255,0.1); color: #fff; border: none;" id="cust-webrtc-state">WebRTC CONNECTING</span>
+            <span class="studio-timer" id="cust-call-timer">00:00</span>
+          </div>
+        </div>
+
+        <div class="studio-body">
+          <div class="video-stage">
+            <div class="remote-label">
+              <span class="status-dot" style="background: #22c55e;"></span>
+              <span id="cust-remote-counselor-label">담당 상담사 실시간 영상</span>
+            </div>
+
+            <!-- 원격(상담사) 비디오 -->
+            <video id="cust-remote-video" class="remote-video" autoplay playsinline></video>
+
+            <!-- 로컬(고객) PIP 비디오 -->
+            <div class="local-pip">
+              <video id="cust-local-video" autoplay muted playsinline></video>
+              <div class="video-label" id="cust-local-label">나 (고객)</div>
+            </div>
+          </div>
+
+          <!-- 우측 실시간 상담 채팅창 -->
+          <div class="studio-side">
+            <div class="side-tabs">
+              <button type="button" class="side-tab active">상담사와 실시간 채팅</button>
+            </div>
+            <div style="display: flex; flex-direction: column; flex: 1;">
+              <div class="chat-messages" id="cust-chat-messages"></div>
+              <form class="chat-input-row" id="cust-chat-form">
+                <input type="text" id="cust-chat-input" class="input" placeholder="상담사에게 메시지 입력..." />
+                <button type="submit" class="btn btn-primary btn-sm">전송</button>
+              </form>
+            </div>
+          </div>
+        </div>
+
+        <div class="studio-controls">
+          <button type="button" class="ctrl-btn" id="cust-btn-mic">마이크 켜짐</button>
+          <button type="button" class="ctrl-btn" id="cust-btn-cam">카메라 켜짐</button>
+          <button type="button" class="ctrl-btn" id="cust-btn-switch-cam">실제 웹캠 전환 시도</button>
+          <button type="button" class="ctrl-btn end-call" id="cust-btn-end">상담 종료하기</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="/static/webrtc-media.js"></script>
+  <script>
+    // 접속 경로 판별: /invite/{code} 또는 /consult?invite={code} 이면 초대 모드, 아니면 대표 접속 URL 모드
+    const pathParts = window.location.pathname.split('/').filter(Boolean);
+    const queryParams = new URLSearchParams(window.location.search);
+    let inviteCode = null;
+    if (pathParts[0] === 'invite' && pathParts[1]) {
+      inviteCode = pathParts[1].toUpperCase();
+    } else if (queryParams.get('invite')) {
+      inviteCode = queryParams.get('invite').toUpperCase();
+    }
+
+    const isInviteMode = Boolean(inviteCode);
+    let ws = null;
+    let localStream = null;
+    let peerManager = null;
+    let activeRoom = null;
+    let timerId = null;
+    let startedAt = null;
+    let micOn = true;
+    let camOn = true;
+    let useRealCam = false;
+
+    if (isInviteMode) {
+      document.getElementById('header-mode-subtitle').textContent = `상담사 전용 초대 접속 (${inviteCode})`;
+      document.getElementById('invite-mode-banner').classList.remove('hidden');
+      document.getElementById('invite-banner-code').textContent = `초대코드: ${inviteCode}`;
+      document.getElementById('entry-form-title').textContent = '초대 화상상담 입장 확인';
+      document.getElementById('entry-form-subtitle').textContent = '상담사가 발송한 전용 초대 링크입니다. 아래 정보를 확인 후 입장해 주세요.';
+      document.getElementById('cust-start-btn').textContent = '초대 화상상담 즉시 입장하기';
+      loadInviteMetadata(inviteCode);
+    }
+
+    async function loadInviteMetadata(code) {
+      try {
+        const res = await fetch(`/api/public/invites/${encodeURIComponent(code)}`);
+        const data = await res.json();
+        const badge = document.getElementById('invite-counselor-status-badge');
+        if (!res.ok || !data.ok) {
+          document.getElementById('invite-banner-title').textContent = '유효하지 않은 초대 코드입니다';
+          document.getElementById('invite-banner-desc').textContent = data.message || '초대 링크를 다시 확인해 주세요.';
+          badge.className = 'status-badge status-offline';
+          badge.textContent = '초대 만료됨';
+          return;
+        }
+        const inv = data.invite;
+        const cns = data.counselor;
+        document.getElementById('invite-banner-title').textContent = `${inv.counselor_name} 상담사 (${inv.department}) 초청 상담`;
+        document.getElementById('invite-banner-desc').textContent = `상담 주제: ${inv.topic}`;
+        if (inv.customer_name_hint) {
+          document.getElementById('cust-name').value = inv.customer_name_hint;
+        }
+        if (inv.topic) {
+          document.getElementById('cust-topic').value = inv.topic;
+        }
+        if (cns) {
+          badge.className = `status-badge ${cns.is_online && !cns.is_in_call ? 'status-available' : 'status-busy'}`;
+          badge.innerHTML = `<span class="status-dot"></span>${inv.counselor_name} 상담사: ${cns.status_label}`;
+        }
+      } catch (_e) {}
+    }
+
+    async function refreshPublicCounselorStatus() {
+      try {
+        const res = await fetch('/api/public/status');
+        const data = await res.json();
+        if (!data.ok) return;
+
+        document.getElementById('pub-online-num').textContent = data.online_counselors;
+        document.getElementById('pub-avail-num').textContent = data.available_counselors;
+        document.getElementById('pub-busy-num').textContent = data.busy_counselors;
+
+        const badge = document.getElementById('live-avail-count-badge');
+        const badgeText = document.getElementById('live-avail-count-text');
+
+        if (data.available_counselors > 0) {
+          badge.className = 'status-badge status-available';
+          badgeText.textContent = `상담 가능 ${data.available_counselors}명 대기중`;
+        } else if (data.online_counselors > 0) {
+          badge.className = 'status-badge status-busy';
+          badgeText.textContent = '전원 통화중 (대기열 접수)';
+        } else {
+          badge.className = 'status-badge status-offline';
+          badgeText.textContent = '로그인 상담사 대기중';
+        }
+
+        const listEl = document.getElementById('pub-available-counselors-list');
+        const availList = data.available_counselor_list || [];
+        if (availList.length === 0) {
+          listEl.innerHTML = `
+            <div style="padding:12px;border:1px dashed var(--border-strong);border-radius:var(--radius-sm);font-size:13px;color:var(--text-secondary);">
+              현재 즉시 연결 가능한(로그인 &amp; 미상담) 상담사가 없습니다.<br/>
+              상담 요청을 누르시면 대기열 1순위로 접수되며, 상담사가 로그인하거나 통화를 종료하는 즉시 자동 연결됩니다.
+            </div>
+          `;
+        } else {
+          listEl.innerHTML = availList.map((c) => `
+            <div style="display:flex;align-items:center;justify-content:space-between;padding:9px 12px;background:var(--bg-subtle);border-radius:var(--radius-sm);border:1px solid var(--border-light);">
+              <div>
+                <strong>${c.name} 상담사</strong>
+                <span style="font-size:12px;color:var(--text-secondary);margin-left:6px;">${c.department}</span>
+              </div>
+              <span class="status-badge status-available"><span class="status-dot"></span>즉시 연결가능</span>
+            </div>
+          `).join('');
+        }
+      } catch (_e) {}
+    }
+
+    refreshPublicCounselorStatus();
+    setInterval(refreshPublicCounselorStatus, 2500);
+
+    // 고객 화상 상담 요청 제출
+    document.getElementById('customer-request-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const name = document.getElementById('cust-name').value.trim() || '방문고객';
+      const phone = document.getElementById('cust-phone').value.trim();
+      const topic = document.getElementById('cust-topic').value.trim() || '화상 상담 요청';
+
+      if (!localStream) {
+        localStream = await window.TeleConsultWebRTC.acquireMediaStream({
+          preferRealCamera: false,
+          role: 'customer',
+          name: `${name} 고객님`,
+          subtitle: topic
+        });
+        document.getElementById('cust-local-video').srcObject = localStream;
+        document.getElementById('cust-local-label').textContent = `${name} 고객님 (나)`;
+      }
+
+      startCustomerWebSocket({ name, phone, topic });
+    });
+
+    function startCustomerWebSocket({ name, phone, topic }) {
+      if (ws) {
+        try { ws.close(); } catch (_e) {}
+      }
+
+      const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+      const qs = new URLSearchParams({
+        role: 'customer',
+        mode: isInviteMode ? 'invite' : 'representative',
+        name,
+        phone,
+        topic
+      });
+      if (isInviteMode && inviteCode) {
+        qs.set('code', inviteCode);
+      }
+
+      ws = new WebSocket(`${proto}//${window.location.host}/ws?${qs.toString()}`);
+
+      ws.onmessage = async (event) => {
+        const msg = JSON.parse(event.data);
+        switch (msg.type) {
+          case 'customer_queued':
+            document.getElementById('customer-entry-view').classList.add('hidden');
+            document.getElementById('customer-call-view').classList.add('hidden');
+            document.getElementById('customer-queue-view').classList.remove('hidden');
+            document.getElementById('queue-position-num').textContent = `${msg.position}번`;
+            document.getElementById('queue-online-num').textContent = `${msg.online_counselors}명`;
+            document.getElementById('queue-status-message').textContent = msg.message;
+            break;
+
+          case 'customer_matched':
+            await handleCustomerMatched(msg.room, msg.counselor, msg.initiator);
+            break;
+
+          case 'peer_ready':
+            if (peerManager && msg.initiator) {
+              await peerManager.startOfferIfInitiator();
+            }
+            break;
+
+          case 'webrtc_offer':
+            if (peerManager) {
+              await peerManager.handleRemoteOffer(msg.sdp);
+            }
+            break;
+
+          case 'webrtc_answer':
+            if (peerManager) {
+              await peerManager.handleRemoteAnswer(msg.sdp);
+            }
+            break;
+
+          case 'webrtc_ice_candidate':
+            if (peerManager) {
+              await peerManager.handleRemoteCandidate(msg.candidate);
+            }
+            break;
+
+          case 'chat_message':
+            appendCustomerChat(msg.chat);
+            break;
+
+          case 'call_ended':
+            handleCustomerCallEnded(msg.reason);
+            break;
+
+          case 'error':
+            window.TeleConsultWebRTC.showToast(msg.message);
+            break;
+        }
+      };
+    }
+
+    function sendCustomerWs(payload) {
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify(payload));
+      }
+    }
+
+    async function handleCustomerMatched(room, counselor, initiator) {
+      activeRoom = room;
+      document.getElementById('customer-entry-view').classList.add('hidden');
+      document.getElementById('customer-queue-view').classList.add('hidden');
+      document.getElementById('customer-call-view').classList.remove('hidden');
+
+      document.getElementById('cust-call-entry-label').textContent = room.entry_type_label;
+      document.getElementById('cust-matched-counselor-info').textContent =
+        `${counselor.name} 상담사 (${counselor.department}) · ${room.topic}`;
+      document.getElementById('cust-remote-counselor-label').textContent =
+        `${counselor.name} 상담사 (${counselor.department})`;
+
+      const chatBox = document.getElementById('cust-chat-messages');
+      chatBox.innerHTML = '';
+      (room.chat_history || []).forEach(appendCustomerChat);
+
+      startCustomerTimer();
+
+      if (peerManager) {
+        peerManager.close();
+      }
+
+      peerManager = new window.TeleConsultWebRTC.PeerSessionManager({
+        roomId: room.room_id,
+        initiator,
+        localStream,
+        sendWs: sendCustomerWs,
+        onRemoteStream: (remoteStream) => {
+          const remoteVideo = document.getElementById('cust-remote-video');
+          remoteVideo.srcObject = remoteStream;
+        },
+        onConnectionStateChange: (state) => {
+          document.getElementById('cust-webrtc-state').textContent = `WebRTC ${state.toUpperCase()}`;
+        }
+      });
+
+      window.TeleConsultWebRTC.showToast(`${counselor.name} 상담사와 1:1 화상 상담이 연결되었습니다!`);
+    }
+
+    function handleCustomerCallEnded(reason) {
+      if (peerManager) {
+        peerManager.close();
+        peerManager = null;
+      }
+      activeRoom = null;
+      if (timerId) {
+        clearInterval(timerId);
+        timerId = null;
+      }
+      if (ws) {
+        try { ws.close(); } catch (_e) {}
+        ws = null;
+      }
+
+      document.getElementById('customer-call-view').classList.add('hidden');
+      document.getElementById('customer-queue-view').classList.add('hidden');
+      document.getElementById('customer-entry-view').classList.remove('hidden');
+      window.TeleConsultWebRTC.showToast(reason || '화상 상담이 종료되었습니다.');
+      refreshPublicCounselorStatus();
+    }
+
+    function appendCustomerChat(chat) {
+      const box = document.getElementById('cust-chat-messages');
+      const div = document.createElement('div');
+      if (chat.sender_role === 'system') {
+        div.className = 'chat-bubble system';
+        div.textContent = chat.message;
+      } else {
+        div.className = 'chat-bubble';
+        const timeStr = new Date(chat.timestamp).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' });
+        div.innerHTML = `
+          <div class="sender">
+            <span>${chat.sender_name}</span>
+            <span>${timeStr}</span>
+          </div>
+          <div>${chat.message}</div>
+        `;
+      }
+      box.appendChild(div);
+      box.scrollTop = box.scrollHeight;
+    }
+
+    function startCustomerTimer() {
+      if (timerId) clearInterval(timerId);
+      startedAt = Date.now();
+      const el = document.getElementById('cust-call-timer');
+      timerId = setInterval(() => {
+        const sec = Math.floor((Date.now() - startedAt) / 1000);
+        const mm = String(Math.floor(sec / 60)).padStart(2, '0');
+        const ss = String(sec % 60).padStart(2, '0');
+        el.textContent = `${mm}:${ss}`;
+      }, 1000);
+    }
+
+    document.getElementById('cust-chat-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      if (!activeRoom) return;
+      const input = document.getElementById('cust-chat-input');
+      const message = input.value.trim();
+      if (!message) return;
+      sendCustomerWs({
+        type: 'chat',
+        room_id: activeRoom.room_id,
+        message
+      });
+      input.value = '';
+    });
+
+    document.getElementById('cancel-queue-btn').addEventListener('click', () => {
+      if (ws) {
+        try { ws.close(); } catch (_e) {}
+        ws = null;
+      }
+      document.getElementById('customer-queue-view').classList.add('hidden');
+      document.getElementById('customer-entry-view').classList.remove('hidden');
+    });
+
+    document.getElementById('cust-btn-mic').addEventListener('click', (e) => {
+      micOn = !micOn;
+      if (localStream) {
+        localStream.getAudioTracks().forEach((t) => { t.enabled = micOn; });
+      }
+      e.currentTarget.textContent = micOn ? '마이크 켜짐' : '마이크 꺼짐';
+      e.currentTarget.classList.toggle('off', !micOn);
+    });
+
+    document.getElementById('cust-btn-cam').addEventListener('click', (e) => {
+      camOn = !camOn;
+      if (localStream) {
+        localStream.getVideoTracks().forEach((t) => { t.enabled = camOn; });
+      }
+      e.currentTarget.textContent = camOn ? '카메라 켜짐' : '카메라 꺼짐';
+      e.currentTarget.classList.toggle('off', !camOn);
+    });
+
+    document.getElementById('cust-btn-switch-cam').addEventListener('click', async (e) => {
+      useRealCam = !useRealCam;
+      const name = document.getElementById('cust-name').value.trim() || '고객';
+      localStream = await window.TeleConsultWebRTC.acquireMediaStream({
+        preferRealCamera: useRealCam,
+        role: 'customer',
+        name: `${name} 고객님`,
+        subtitle: activeRoom ? activeRoom.topic : '화상 상담'
+      });
+      document.getElementById('cust-local-video').srcObject = localStream;
+      if (peerManager && localStream.getVideoTracks()[0]) {
+        await peerManager.replaceVideoTrack(localStream.getVideoTracks()[0]);
+      }
+      e.currentTarget.textContent = localStream._isSynthetic ? '실제 웹캠 전환 시도' : '가상 카메라로 전환';
+    });
+
+    document.getElementById('cust-btn-end').addEventListener('click', () => {
+      if (!activeRoom) return;
+      sendCustomerWs({
+        type: 'end_call',
+        room_id: activeRoom.room_id,
+        reason: '고객님이 상담을 종료했습니다.'
+      });
+    });
+  </script>
+</body>
+</html>
